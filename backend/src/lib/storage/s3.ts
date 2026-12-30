@@ -5,6 +5,8 @@
  * Required env vars (each but S3_REGION also has an older R2_* name; see
  * ../storageSettings.ts):
  *   S3_ENDPOINT_URL      — https://<account-id>.r2.cloudflarestorage.com
+ * Set both keys, or neither to sign with the default AWS credential chain
+ * (on ECS, the task role). One without the other turns storage off:
  *   S3_ACCESS_KEY_ID     — access key id
  *   S3_SECRET_ACCESS_KEY — secret access key
  * Optional:
@@ -46,9 +48,9 @@ const CHECKSUM_DEFAULTS = {
 
 export function createS3StorageAdapter(): StorageAdapter {
   const bucket = s3Setting("bucket")?.value ?? "mike";
-  const enabled = Boolean(
-    s3Setting("endpoint") && s3Setting("accessKeyId") && s3Setting("secretAccessKey"),
-  );
+  const accessKeyId = s3Setting("accessKeyId")?.value;
+  const secretAccessKey = s3Setting("secretAccessKey")?.value;
+  const enabled = Boolean(s3Setting("endpoint")) && !accessKeyId === !secretAccessKey;
 
   function createClient(endpoint: string): S3Client {
     return new S3Client({
@@ -56,10 +58,7 @@ export function createS3StorageAdapter(): StorageAdapter {
       endpoint,
       forcePathStyle: true,
       ...CHECKSUM_DEFAULTS,
-      credentials: {
-        accessKeyId: s3Setting("accessKeyId")!.value,
-        secretAccessKey: s3Setting("secretAccessKey")!.value,
-      },
+      ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
     });
   }
 
@@ -94,7 +93,7 @@ export function createS3StorageAdapter(): StorageAdapter {
   return {
     enabled,
     configurationHint:
-      "S3_ENDPOINT_URL, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY must be set",
+      "S3_ENDPOINT_URL must be set, with both S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY or neither",
 
     async uploadFile(key, content, contentType) {
       await client().send(

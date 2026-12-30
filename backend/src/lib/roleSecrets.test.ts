@@ -90,6 +90,11 @@ describe("withheldSecrets", () => {
     ]);
   });
 
+  it("leaves the skill sync the ECS task role it uploads skill assets with", () => {
+    const env = { AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: "/v2/credentials/id" };
+    expect(withheldSecrets(["skill-sync"], env)).toEqual([]);
+  });
+
   it("gives the CORS step no secret at all, listed or not", () => {
     expect(kept(["storage-cors"])).toEqual([
       "FRONTEND_URL",
