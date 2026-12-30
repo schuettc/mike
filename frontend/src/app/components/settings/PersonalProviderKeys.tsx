@@ -6,6 +6,7 @@ import { ChevronDown } from "lucide-react";
 import { ByokProviderModal } from "@/app/components/settings/ByokProviderModal";
 import { ConnectorCard } from "@/app/components/settings/ConnectorCard";
 import {
+    BEDROCK_IAM_FIELD,
     MODEL_API_KEY_FIELDS,
     ModelProviderIcon,
     type ModelApiKeyField,
@@ -32,6 +33,11 @@ import { reportFault } from "@/app/lib/userFacingError";
  * A provider is listed as saved once the user has saved their own key for it. It
  * stays there while switched off, so the switch does not move under the
  * pointer and the provider can be switched back on.
+ *
+ * Amazon Bedrock (IAM) has no key: it is listed only when the deployment's
+ * AWS role is configured, counts as saved while it has Model Selections, and
+ * switching it off removes them. Switched off on this visit, it stays under
+ * Saved Providers until the page is left.
  */
 const PROVIDER_SECTIONS = [
     {
@@ -68,7 +74,7 @@ export function PersonalProviderKeys({
      */
     variant?: "page" | "step";
 }) {
-    const { profile, loading, offeredProviders, updateApiKeyEnabled } =
+    const { profile, loading, offeredProviders, updateApiKeyEnabled, updateRouterModels } =
         useUserProfile();
     const addMenuId = useId();
     const savedLabelId = useId();
@@ -77,7 +83,22 @@ export function PersonalProviderKeys({
     const [selectedProvider, setSelectedProvider] = useState<string | null>(
         null,
     );
-    const selected = MODEL_API_KEY_FIELDS.find(
+    const bedrockIamOn = (profile?.bedrockIamModels?.length ?? 0) > 0;
+    // Once it has had models on this visit, the card stays under Saved until
+    // the page is left, however they were removed, so it does not move under
+    // the pointer.
+    const [bedrockIamSeenOn, setBedrockIamSeenOn] = useState(false);
+    if (bedrockIamOn && !bedrockIamSeenOn) setBedrockIamSeenOn(true);
+    const providerFields = profile?.apiKeys["bedrock-iam"]?.configured
+        ? MODEL_API_KEY_FIELDS.flatMap((field) =>
+              field.provider === "bedrock" ? [field, BEDROCK_IAM_FIELD] : [field],
+          )
+        : MODEL_API_KEY_FIELDS;
+    const hasSaved = (field: ModelApiKeyField) =>
+        field.provider === "bedrock-iam"
+            ? bedrockIamOn || bedrockIamSeenOn
+            : profile?.apiKeys[field.provider]?.source === "user";
+    const selected = providerFields.find(
         (field) => field.provider === selectedProvider,
     );
 
@@ -96,21 +117,44 @@ export function PersonalProviderKeys({
         }
     }
 
+    async function toggleBedrockIam(enabled: boolean) {
+        if (enabled) {
+            setSelectedProvider("bedrock-iam");
+            return;
+        }
+        setBusyProvider("bedrock-iam");
+        setToggleError(null);
+        try {
+            const saved = await updateRouterModels("bedrock-iam", []);
+            if (!saved) setToggleError("The provider could not be updated. Please try again.");
+        } catch (error) {
+            reportFault(error, { operation: "settings.keys" });
+            setToggleError("The provider could not be updated. Please try again.");
+        } finally {
+            setBusyProvider(null);
+        }
+    }
+
     const renderToggle = (field: ModelApiKeyField, label: string) => (
         <ToggleSwitchUI
-            checked={profile?.apiKeys[field.provider]?.enabled !== false}
+            checked={
+                field.provider === "bedrock-iam"
+                    ? bedrockIamOn
+                    : profile?.apiKeys[field.provider]?.enabled !== false
+            }
             disabled={busyProvider !== null}
             aria-busy={busyProvider === field.provider}
             aria-label={label}
             onCheckedChange={(enabled) =>
-                void toggleProvider(field.provider, enabled)
+                void (field.provider === "bedrock-iam"
+                    ? toggleBedrockIam(enabled)
+                    : toggleProvider(field.provider, enabled))
             }
         />
     );
 
     const renderCard = (field: ModelApiKeyField) => {
-        const hasSavedKey =
-            profile?.apiKeys[field.provider]?.source === "user";
+        const hasSavedKey = hasSaved(field);
         const blocked = loading || busyProvider === field.provider;
         const open = () => {
             if (!blocked) setSelectedProvider(field.provider);
@@ -306,12 +350,10 @@ export function PersonalProviderKeys({
             {PROVIDER_SECTIONS.map((section) => {
                 // While the profile loads, which providers are active is not
                 // known yet: every card waits in the second section.
-                const fields = MODEL_API_KEY_FIELDS.filter(
+                const fields = providerFields.filter(
                     (field) =>
                         isProviderOffered(field.provider, offeredProviders) &&
-                        (!loading &&
-                            profile?.apiKeys[field.provider]?.source ===
-                                "user") === section.active,
+                        (!loading && hasSaved(field)) === section.active,
                 );
                 const headingId = `byok-${section.id}-providers`;
                 return (

@@ -10,6 +10,7 @@ export const ROUTER_PROFILE_FIELDS: Record<RouterSlug, string> = {
     vercel: "vercelModels",
     "opencode-go": "openCodeGoModels",
     bedrock: "bedrockModels",
+    "bedrock-iam": "bedrockIamModels",
     azure: "azureModels",
     "azure-foundry": "azureFoundryModels",
     vertex: "vertexModels",

@@ -177,6 +177,7 @@ describe("user API key precedence", () => {
 describe("cloud-platform keys", () => {
     const envVars = [
         "AWS_BEARER_TOKEN_BEDROCK",
+        "BEDROCK_AUTH",
         "BEDROCK_AWS_REGION",
         "AWS_REGION",
         "AZURE_API_KEY",
@@ -243,6 +244,25 @@ describe("cloud-platform keys", () => {
         process.env.AZURE_RESOURCE_NAME = "contoso-openai";
         expect(hasEnvApiKey("bedrock")).toBe(true);
         expect(hasEnvApiKey("azure")).toBe(true);
+    });
+
+    it("key status reports bedrock-iam configured with source env only under IAM", async () => {
+        process.env.BEDROCK_AUTH = "iam";
+        process.env.BEDROCK_AWS_REGION = "us-east-1";
+        const { db } = memoryDb();
+
+        // Amazon Bedrock stays upstream: IAM does not configure it.
+        await expect(getUserApiKeyStatus("user-1", db)).resolves.toMatchObject({
+            bedrock: false,
+            "bedrock-iam": true,
+            sources: { bedrock: null, "bedrock-iam": "env" },
+        });
+
+        delete process.env.BEDROCK_AUTH;
+        await expect(getUserApiKeyStatus("user-1", db)).resolves.toMatchObject({
+            "bedrock-iam": false,
+            sources: { "bedrock-iam": null },
+        });
     });
 
     it("saves the setting with the key and replaces the environment's pair", async () => {

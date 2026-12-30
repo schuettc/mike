@@ -10,6 +10,7 @@ import {
   azureCredentials,
   azureFoundryCredentials,
   bedrockCredentials,
+  bedrockIamCredentials,
   bedrockServiceUrl,
   customEndpointCredentials,
   vertexCredentials,
@@ -37,6 +38,7 @@ import {
 import {
   azureDeploymentName,
   azureFoundryDeploymentName,
+  bedrockIamModelId,
   bedrockModelId,
   bedrockModelSupportsCachePoint,
   customEndpointModelId,
@@ -241,6 +243,44 @@ async function createBedrockAdapter(
     model: bedrock(upstreamId),
     modelId: model,
     keySource: keySourceFor(apiKeys, "bedrock"),
+    bedrockCachePoint: isClaude,
+    ...(isClaude
+      ? { defaultMaxOutputTokens: await bedrockClaudeMaxOutputTokens(upstreamId) }
+      : {}),
+  };
+}
+
+/**
+ * Amazon Bedrock (IAM): the same Converse calls as Amazon Bedrock, signed
+ * with SigV4 by whatever the AWS credential chain resolves (on ECS, the task
+ * role). It never takes a key: the empty apiKey keeps the SDK from reading
+ * AWS_BEARER_TOKEN_BEDROCK, and a user's Bedrock key belongs to "bedrock".
+ */
+async function createBedrockIamAdapter(model: string): Promise<AiSdkAdapterConfig> {
+  const credentials = bedrockIamCredentials();
+  if (!credentials) {
+    throw new ProviderConfigurationError(
+      "Amazon Bedrock (IAM) is not configured on this server. Select another model or contact your administrator.",
+    );
+  }
+  const { createAmazonBedrock } = await import("@ai-sdk/amazon-bedrock");
+  const { fromNodeProviderChain } = await import("@aws-sdk/credential-providers");
+  const bedrock = createAmazonBedrock({
+    apiKey: "",
+    credentialProvider: fromNodeProviderChain(),
+    region: credentials.region,
+    // Explicit, as in createBedrockAdapter.
+    baseURL: bedrockServiceUrl("bedrock-runtime", credentials.region),
+    fetch: aiSdkFetch,
+  });
+  const upstreamId = bedrockIamModelId(model);
+  const isClaude = bedrockModelSupportsCachePoint(upstreamId);
+  return {
+    provider: "bedrock-iam",
+    label: "Amazon Bedrock (IAM)",
+    model: bedrock(upstreamId),
+    modelId: model,
+    keySource: "deployment",
     bedrockCachePoint: isClaude,
     ...(isClaude
       ? { defaultMaxOutputTokens: await bedrockClaudeMaxOutputTokens(upstreamId) }
@@ -551,6 +591,7 @@ async function buildProviderAdapter(
   }
 
   if (provider === "bedrock") return createBedrockAdapter(model, apiKeys);
+  if (provider === "bedrock-iam") return createBedrockIamAdapter(model);
   if (provider === "azure") return createAzureAdapter(model, apiKeys);
   if (provider === "azure-foundry") {
     return createAzureFoundryAdapter(model, apiKeys);

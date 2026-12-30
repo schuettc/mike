@@ -48,6 +48,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
   mistral: "Mistral AI",
   xai: "xAI",
   bedrock: "Amazon Bedrock",
+  "bedrock-iam": "Amazon Bedrock (IAM)",
   azure: "Azure OpenAI",
   "azure-foundry": "Azure AI Foundry",
   vertex: "Google Vertex AI",

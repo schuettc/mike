@@ -399,6 +399,19 @@ export function bedrockCredentials(
     return envBedrockCredentials();
 }
 
+/**
+ * Amazon Bedrock (IAM): the deployment's AWS credential chain (on ECS, the
+ * task role) in BEDROCK_AWS_REGION. Only an explicit BEDROCK_AUTH=iam turns
+ * it on, so a deployment holding AWS credentials for S3 does not start using
+ * them for Bedrock. It has no key: a user's or organization's Bedrock key and
+ * AWS_BEARER_TOKEN_BEDROCK belong to Amazon Bedrock, never to this provider.
+ */
+export function bedrockIamCredentials(): { region: string } | null {
+    if (process.env.BEDROCK_AUTH?.trim().toLowerCase() !== "iam") return null;
+    const region = normalizeAwsRegion(process.env.BEDROCK_AWS_REGION);
+    return region ? { region } : null;
+}
+
 /** Azure OpenAI credentials for a request; see bedrockCredentials. */
 export function azureCredentials(
     apiKeys?: UserApiKeys,

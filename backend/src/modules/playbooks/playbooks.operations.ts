@@ -435,6 +435,7 @@ const PROVIDER_DISPLAY_NAMES: Record<Provider, string> = {
   "opencode-go": "OpenCode Go",
   mistral: "Mistral AI",
   bedrock: "Amazon Bedrock",
+  "bedrock-iam": "Amazon Bedrock (IAM)",
   azure: "Azure OpenAI",
   "azure-foundry": "Azure AI Foundry",
   vertex: "Google Vertex AI",

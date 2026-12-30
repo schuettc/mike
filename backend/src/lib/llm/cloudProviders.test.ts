@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   awsDnsSuffix,
+  bedrockCredentials,
+  bedrockIamCredentials,
   bedrockServiceUrl,
   azureClientTarget,
   azureFoundryCredentials,
@@ -289,6 +291,31 @@ describe("credentials for a request", () => {
         providerSettings: { custom: { baseUrl: "https://llm.example.com/v1" } },
       }),
     ).toEqual({ apiKey: "sk-1", baseUrl: "https://llm.example.com/v1" });
+  });
+});
+
+describe("Amazon Bedrock (IAM)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("bedrockIamCredentials returns the region only with BEDROCK_AUTH=iam and BEDROCK_AWS_REGION", () => {
+    vi.stubEnv("BEDROCK_AUTH", "iam");
+    vi.stubEnv("BEDROCK_AWS_REGION", "us-east-1");
+    expect(bedrockIamCredentials()).toEqual({ region: "us-east-1" });
+    vi.stubEnv("BEDROCK_AWS_REGION", "");
+    vi.stubEnv("AWS_REGION", "");
+    expect(bedrockIamCredentials()).toBeNull();
+    vi.stubEnv("BEDROCK_AWS_REGION", "us-east-1");
+    vi.stubEnv("BEDROCK_AUTH", "");
+    expect(bedrockIamCredentials()).toBeNull();
+  });
+
+  it("bedrock ignores BEDROCK_AUTH=iam", () => {
+    vi.stubEnv("AWS_BEARER_TOKEN_BEDROCK", "");
+    vi.stubEnv("BEDROCK_AUTH", "iam");
+    vi.stubEnv("BEDROCK_AWS_REGION", "us-east-1");
+    expect(bedrockCredentials({})).toBeNull();
   });
 });
 

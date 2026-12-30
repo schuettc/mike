@@ -15,6 +15,7 @@ import { reportError } from "../observability/sentry";
 import { recordStoredCredentialUse } from "../storedCredentials";
 import type { ProviderSettings, UserApiKeys } from "../llm";
 import {
+    bedrockIamCredentials,
     envAzureCredentials,
     envAzureFoundryCredentials,
     envBedrockCredentials,
@@ -329,6 +330,7 @@ function envApiKeyStatus(): ApiKeyStatus {
         vercel: false,
         "opencode-go": false,
         bedrock: false,
+        "bedrock-iam": false,
         azure: false,
         "azure-foundry": false,
         vertex: false,
@@ -347,6 +349,7 @@ function envApiKeyStatus(): ApiKeyStatus {
             vercel: null,
             "opencode-go": null,
             bedrock: null,
+            "bedrock-iam": null,
             azure: null,
             "azure-foundry": null,
             vertex: null,
@@ -368,6 +371,10 @@ function envApiKeyStatus(): ApiKeyStatus {
         }
     }
     if (isDesktopBackend()) status.providers = PROVIDERS.filter(isProviderOffered);
+    if (bedrockIamCredentials()) {
+        status["bedrock-iam"] = true;
+        status.sources["bedrock-iam"] = "env";
+    }
     return status;
 }
 

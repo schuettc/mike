@@ -337,7 +337,7 @@ const azureFoundryTarget: TargetBuilder = ({ pi, model, apiKeys }) => {
 };
 
 export const PROVIDER_TARGETS: Record<
-  Exclude<Provider, "openai" | "claude" | "custom" | "openai-compatible" | "ollama" | "vercel">,
+  Exclude<Provider, "openai" | "claude" | "custom" | "openai-compatible" | "ollama" | "vercel" | "bedrock-iam">,
   TargetBuilder
 > = {
   gemini: geminiTarget,

@@ -13,6 +13,9 @@ const TARGETS: Record<Provider, TargetBuilder> = {
   vercel: () => {
     throw new ProviderConfigurationError(notOfferedOnDesktopMessage("Vercel AI Gateway"));
   },
+  "bedrock-iam": () => {
+    throw new ProviderConfigurationError(notOfferedOnDesktopMessage("Amazon Bedrock (IAM)"));
+  },
 };
 
 export function resolvePiTarget(

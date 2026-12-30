@@ -27,8 +27,14 @@ export type ApiKeyOwner =
     | { kind: "org"; id: string };
 /** Providers whose key is only usable together with a non-secret setting. */
 export type SettingsApiKeyProvider = keyof ProviderSettings;
-export type ApiKeyStatus = Record<ApiKeyProvider, boolean> & {
-    sources: Record<ApiKeyProvider, ApiKeySource>;
+/**
+ * Amazon Bedrock (IAM) runs on the deployment's AWS role and has no key, so
+ * it is reported in the status but is not an ApiKeyProvider: no key or
+ * organization-key endpoint accepts it, and no row is ever saved for it.
+ */
+export type ApiKeyStatusProvider = ApiKeyProvider | "bedrock-iam";
+export type ApiKeyStatus = Record<ApiKeyStatusProvider, boolean> & {
+    sources: Record<ApiKeyStatusProvider, ApiKeySource>;
     enabled: Partial<Record<ApiKeyProvider, boolean>>;
     /**
      * The settings saved with the user's own key. Deployment (env) settings

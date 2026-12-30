@@ -1,6 +1,12 @@
+import {
+    BedrockClient,
+    ListFoundationModelsCommand,
+    ListInferenceProfilesCommand,
+} from "@aws-sdk/client-bedrock";
 import type { Db } from "../../lib/supabase";
 import {
     bedrockCredentials,
+    bedrockIamCredentials,
     bedrockServiceUrl,
     envBedrockCredentials,
 } from "../../lib/llm/cloudProviders";
@@ -86,5 +92,57 @@ export async function listBedrockModels(
         return { ok: true, models: [...models.values()].sort((a, b) => a.label.localeCompare(b.label)) };
     } catch (error) {
         return { ok: false, kind: "upstream", error: new Error(`Amazon Bedrock model catalog could not be loaded: ${catalogFailureReason(error)}`) };
+    }
+}
+
+/**
+ * The Amazon Bedrock (IAM) catalog client. Explicit endpoint, as for API
+ * keys: never AWS_ENDPOINT_URL* from the environment. SigV4 only: the SDK
+ * otherwise switches to bearer auth whenever AWS_BEARER_TOKEN_BEDROCK is set.
+ */
+export function bedrockCatalogClient(region: string, endpoint: string): BedrockClient {
+    return new BedrockClient({ region, endpoint, authSchemePreference: ["sigv4"] });
+}
+
+/**
+ * Amazon Bedrock (IAM): the same catalog as listBedrockModels, listed with the
+ * deployment's AWS role. It never reads a user's or organization's key, so
+ * the user and organization do not change what it lists.
+ */
+export async function listBedrockIamModels(): Promise<CatalogResult> {
+    const credentials = bedrockIamCredentials();
+    if (!credentials) return {
+        ok: false, kind: "missing_api_key", code: "missing_api_key",
+        detail: "Amazon Bedrock (IAM) is not configured on this server.",
+    };
+    const { region } = credentials;
+    try {
+        const client = bedrockCatalogClient(region, bedrockServiceUrl("bedrock", region));
+        const abortSignal = AbortSignal.timeout(15_000);
+        const models = new Map<string, CatalogModel>();
+        // Foundation ARNs in cross-region profiles differ only in their region.
+        const foundationSuffix = (arn = "") => arn.split(":foundation-model/")[1];
+        const textModels = new Set<string>();
+        const foundation = await client.send(new ListFoundationModelsCommand({ byOutputModality: "TEXT" }), { abortSignal });
+        for (const model of foundation.modelSummaries ?? []) {
+            if (!modelId(model.modelId) || model.modelLifecycle?.status === "LEGACY") continue;
+            textModels.add(foundationSuffix(model.modelArn));
+            if (!model.inferenceTypesSupported?.includes("ON_DEMAND")) continue;
+            models.set(model.modelId, { id: model.modelId, label: model.modelName ?? model.modelId });
+        }
+        let nextToken: string | undefined;
+        do {
+            // The role is the operator's account: its application profiles carry private identifiers.
+            const profiles = await client.send(new ListInferenceProfilesCommand({ maxResults: 1000, typeEquals: "SYSTEM_DEFINED", nextToken }), { abortSignal });
+            for (const { inferenceProfileId: id, inferenceProfileName, type, status, models: routed } of profiles.inferenceProfileSummaries ?? []) {
+                if (!modelId(id) || type !== "SYSTEM_DEFINED" || status !== "ACTIVE") continue;
+                if (!routed?.some((entry) => textModels.has(foundationSuffix(entry.modelArn)))) continue;
+                models.set(id, { id, label: inferenceProfileName ?? id });
+            }
+            nextToken = profiles.nextToken;
+        } while (nextToken);
+        return { ok: true, models: [...models.values()].sort((a, b) => a.label.localeCompare(b.label)) };
+    } catch (error) {
+        return { ok: false, kind: "upstream", error: new Error(`Amazon Bedrock (IAM) model catalog could not be loaded: ${catalogFailureReason(error)}`) };
     }
 }

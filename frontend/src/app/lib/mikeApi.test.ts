@@ -95,6 +95,7 @@ import {
     getXaiModels,
     getCustomEndpointModels,
     getBedrockModels,
+    getBedrockIamModels,
     getOpenRouterModels,
     getVercelModels,
     getProject,
@@ -3753,6 +3754,7 @@ describe("unwrapping and blob wrappers", () => {
         ["Vercel AI Gateway", getVercelModels, "/models/vercel"],
         ["OpenCode Go", getOpenCodeGoModels, "/models/opencode-go"],
         ["Amazon Bedrock", getBedrockModels, "/models/bedrock"],
+        ["Amazon Bedrock (IAM)", getBedrockIamModels, "/models/bedrock-iam"],
         ["xAI", getXaiModels, "/models/xai"],
         ["custom endpoint", getCustomEndpointModels, "/models/custom"],
     ])("loads the %s model catalog", async (_label, load, path) => {

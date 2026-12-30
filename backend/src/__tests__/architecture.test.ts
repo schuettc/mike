@@ -238,11 +238,22 @@ describe("backend architecture", () => {
   });
 
   it("rule 9: object storage is reached only through lib/storage.ts", () => {
+    const AWS_SDK_ALLOWED = new Set<string>([
+      // Amazon Bedrock (IAM) signs with the AWS default credential chain
+      // (@aws-sdk/credential-providers) and lists its catalog with
+      // @aws-sdk/client-bedrock. Neither reaches object storage.
+      "lib/llm/sdkProviders.ts",
+      "modules/models/models.bedrock.ts",
+    ]);
     const offenders: string[] = [];
     for (const file of PRODUCTION_FILES) {
       const inTransport = file.startsWith("lib/storage/");
       for (const spec of importsOf(file)) {
-        if (spec.startsWith("@aws-sdk/") && file !== "lib/storage/s3.ts") {
+        if (
+          spec.startsWith("@aws-sdk/") &&
+          file !== "lib/storage/s3.ts" &&
+          !AWS_SDK_ALLOWED.has(file)
+        ) {
           offenders.push(`${file} -> ${spec}`);
         }
         if (
